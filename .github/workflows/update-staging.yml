@@ -7,36 +7,71 @@ on:
     types: [labeled, synchronize]
     branches: [main]
 
+# Each job asks for only the access it needs.
+permissions: {}
+
+# Pull requests from branches in this repository are merged when a deploy
+# label is present, and again on every new commit.
+# Pull requests from forks are merged only when a deploy label is applied, at
+# the commit that was labeled. Apply the label again to pick up later commits.
+
 jobs:
   update-staging:
     name: 🌱 Merge to Staging
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     if: |
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') || 
-      (github.event_name == 'pull_request_target' && contains(github.event.pull_request.labels.*.name, 'On Staging'))
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (
+        github.event_name == 'pull_request_target' &&
+        contains(github.event.pull_request.labels.*.name, 'On Staging') &&
+        (
+          github.event.pull_request.head.repo.full_name == github.repository ||
+          (github.event.action == 'labeled' && github.event.label.name == 'On Staging')
+        )
+      )
     steps:
-      - uses: actions/checkout@v7
       - name: 🖇️ Merge current branch into staging
-        uses: devmasx/merge-branch@1.4.0
-        with:
-          type: now
-          target_branch: 'staging'
-          head_to_merge: ${{ github.event.pull_request.head.sha || github.sha }}
-          github_token: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/merges" \
+            -f base="$TARGET_BRANCH" \
+            -f head="$HEAD_SHA" \
+            -f commit_message="Merge $HEAD_SHA into $TARGET_BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: staging
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
   update-development:
     name: 🛠 Merge to Development
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     if: |
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') || 
-      (github.event_name == 'pull_request_target' && contains(github.event.pull_request.labels.*.name, 'On Staging')) ||
-      (github.event_name == 'pull_request_target' && contains(github.event.pull_request.labels.*.name, 'On Development'))
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (
+        github.event_name == 'pull_request_target' &&
+        (
+          contains(github.event.pull_request.labels.*.name, 'On Staging') ||
+          contains(github.event.pull_request.labels.*.name, 'On Development')
+        ) &&
+        (
+          github.event.pull_request.head.repo.full_name == github.repository ||
+          (
+            github.event.action == 'labeled' &&
+            (github.event.label.name == 'On Staging' || github.event.label.name == 'On Development')
+          )
+        )
+      )
     steps:
-      - uses: actions/checkout@v7
       - name: 🖇️ Merge current branch into development
-        uses: devmasx/merge-branch@1.4.0
-        with:
-          type: now
-          target_branch: 'development'
-          head_to_merge: ${{ github.event.pull_request.head.sha || github.sha }}
-          github_token: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/merges" \
+            -f base="$TARGET_BRANCH" \
+            -f head="$HEAD_SHA" \
+            -f commit_message="Merge $HEAD_SHA into $TARGET_BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: development
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
