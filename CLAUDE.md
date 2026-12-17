@@ -96,7 +96,8 @@ Local app: <http://localhost:4200/en>.
   project; if there's no ticket, use a short descriptive title.
 - **Deploy labels:** `On Staging` auto-merges the branch into `staging` and
   `development`; `On Development` merges into `development` only (see
-  `.github/workflows/update-staging.yml`).
+  `.github/workflows/update-staging.yml`). For a PR from a fork, the merge runs
+  when the label is applied; apply it again to pick up later commits.
 - Before opening a PR, run the four CI-mirroring checks: `yarn prettier:write`,
   `yarn lint`, `yarn test --no-watch`, `yarn build`. A Husky pre-commit hook runs
   `yarn lint` and `yarn prettier:check`.
